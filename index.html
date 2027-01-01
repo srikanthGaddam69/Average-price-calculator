@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Average price calculator</title>
+<meta name="claude:search" content="A phone-style stock averaging calculator. Pick a saved holding, enter shares, value, average price and a target average, and it shows how many shares to buy and how much to spend. Extra panels compare targets, test a price fall and set fees. Pink page with a teal result panel. Also called a cost basis, averaging-down or DCA calculator.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f8e9e3);--soft:light-dark(#5e4c47,#c9b2a9);--card:light-dark(#fff6f3,#2a201c);--line:light-dark(#d9b3a8,#574139);--teal:light-dark(#0d7680,#5cc3cd);--red:light-dark(#990f3d,#ff8aa8);--on:light-dark(#fff,#10282b)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 "Libre Franklin",Arial,sans-serif;overflow-x:clip}
+main{max-width:520px;margin:auto;padding:16px 16px 40px}
+h1{font-size:24px;line-height:1.1;font-weight:800;margin:0 0 12px}
+.soft{color:var(--soft);font-size:14px;margin:0}
+button{min-height:44px;padding:0 16px;font:600 15px "Libre Franklin",Arial,sans-serif;color:var(--teal);background:none;border:1px solid var(--teal);border-radius:22px;cursor:pointer}
+:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style></head><body><main>
+<h1>Average price calculator</h1>
+<style>
+#tabs{display:flex;gap:8px;overflow-x:auto;padding:3px 3px 12px;margin:0 -3px}#tabs button{flex:none}#tabs [aria-pressed=true]{background:var(--teal);color:var(--on)}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+label{display:block;font-size:14px;font-weight:600}
+input,select{display:block;width:100%;height:48px;margin-top:4px;padding:0 12px;font:600 17px "Libre Franklin",Arial,sans-serif;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px}
+#target{border:2px solid var(--teal);height:56px;font-size:24px;font-weight:800}
+.wide{grid-column:1/-1}
+</style>
+<div id="tabs" role="group" aria-label="Saved stocks"></div>
+<div class="fields">
+<label class="wide">Stock name<input id="stock" autocomplete="off"></label>
+<label>Number of shares<input id="shares" inputmode="decimal" autocomplete="off"></label>
+<label>Value<input id="value" inputmode="decimal" autocomplete="off"></label>
+<label>Average price<input id="avg" inputmode="decimal" autocomplete="off"></label>
+<label>Price now<input id="price" inputmode="decimal" autocomplete="off"></label>
+<label class="wide">Target average price<input id="target" inputmode="decimal" autocomplete="off"></label>
+</div>
+<p class="soft" id="hint" style="margin-top:6px"></p>
+<style>
+#res{margin:16px -16px;padding:20px 16px;background:var(--teal);color:var(--on)}
+#res div{display:grid;grid-template-columns:3fr 2fr;gap:12px}
+#res span{display:block;font-size:15px;font-weight:600}
+#res strong{display:block;font-size:clamp(21px,6.7vw,32px);line-height:1.15;font-weight:800;overflow-wrap:anywhere}
+#res p{margin:12px 0 0;font-size:15px}
+</style>
+<section id="res" aria-live="polite"><div id="nums"><p style="margin:0"><span>Money to spend</span><strong id="spendOut"></strong></p><p style="margin:0"><span>Shares to buy</span><strong id="sharesOut"></strong></p></div><p id="line"></p></section>
+<style>
+dl{margin:0 0 16px;display:grid;grid-template-columns:1fr auto}dt,dd{margin:0;padding:9px 0;border-bottom:1px solid var(--line)}dd{font-weight:800;text-align:right;padding-left:12px}.bad{color:var(--red)}
+details{border-bottom:1px solid var(--line)}summary{min-height:48px;display:flex;align-items:center;justify-content:space-between;font-weight:800;cursor:pointer}summary::after{content:"+";font-size:24px;color:var(--teal)}details[open] summary::after{content:"−"}details>div{padding-bottom:16px}
+table{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}th,td{text-align:right;padding:8px 4px;border-bottom:1px solid var(--line)}th:first-child,td:first-child{text-align:left}td button{padding:0 10px}
+</style>
+<dl id="facts"></dl>
+<details id="cmp"><summary>Compare other targets</summary><div><p class="soft">Tap a target to use it.</p><table><thead><tr><th>Target</th><th>Spend</th><th>Rise needed</th></tr></thead><tbody id="rows"></tbody></table></div></details>
+<details><summary>I have a set amount to spend</summary><div><label>Amount<input id="spend" inputmode="decimal" autocomplete="off"></label><p id="spendLine" style="margin:8px 0 0"></p></div></details>
+<details><summary>Settings</summary><div class="fields"><label>Currency<select id="cur"><option>US$</option><option>A$</option><option>₹</option><option>£</option><option>€</option></select></label><label>Buying fee, %<input id="fee" inputmode="decimal" autocomplete="off"></label><label class="wide">Test a further price fall, %<input id="fall" inputmode="decimal" autocomplete="off"></label><button id="del" type="button" class="wide">Remove this stock</button></div></details>
+<p class="soft" style="margin-top:16px">Changes save by themselves in this browser. Prices aren't live, so update them each time. A lower average doesn't reduce the loss you already have. Tax, currency conversion and selling fees are left out. This is arithmetic, not financial advice.</p>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i),ids=['stock','shares','value','avg','price','target','spend','cur','fee','fall'];
+const N=t=>{t=String(t??'').replace(/[−–]/g,'-').replace(/[^0-9.\-]/g,'');return t===''||t==='-'?NaN:parseFloat(t)};
+const esc=t=>String(t).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const get=k=>{try{return JSON.parse(localStorage.getItem(k))}catch{return null}},put=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v))}catch{}};
+const blank={stock:'',shares:'',value:'',avg:'',price:'',target:'',spend:'1000',cur:'US$',fee:'0',fall:'20'};
+const seed=[{...blank,stock:'Example stock',shares:'20',value:'2000',avg:'150',target:'125'}];
+const HOT=window.claude?.hot;
+function start(saved){
+  let S=saved?.list?.length?saved:get('avgcalc-app');
+  if(!S?.list?.length){const old=(get('avgcalc-list')||[]).filter(h=>h&&h.stock).map(h=>({...blank,...h}));S={list:[...old,...seed.filter(s=>!old.some(o=>o.stock.trim().toLowerCase()===s.stock.toLowerCase()))],at:0}}
+  S.at=Math.min(S.at||0,S.list.length-1);
+  HOT?.snapshot?.(()=>S);
+  const cur=()=>S.list[S.at],save=()=>put('avgcalc-app',S);
+  const M=(v,d=2)=>(v<0?'−':'')+cur().cur+Math.abs(v).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d}),P=v=>(v*100).toFixed(1)+'%';
+  const tabs=()=>{$('tabs').innerHTML=S.list.map((h,i)=>`<button type="button" data-i="${i}" aria-pressed="${i===S.at}">${esc(h.stock||'New stock')}</button>`).join('')+'<button type="button" data-new="1">+ Add stock</button>'};
+  const fill=()=>{ids.forEach(i=>$(i).value=cur()[i]??'');tabs();draw()};
+  const bad=t=>{$('nums').hidden=true;$('line').textContent=t;$('facts').innerHTML=''};
+  function draw(){
+    const h=cur(),s=N(h.shares),a=N(h.avg),v=N(h.value),lp=N(h.price),p=lp>0?lp:v/s,f=(N(h.fee)||0)/100,d=Math.min(100,Math.max(0,N(h.fall)||0))/100,T=N(h.target);
+    $('price').placeholder=v>0&&s>0?(v/s).toFixed(2):'Value ÷ shares';
+    $('nums').hidden=false;$('rows').innerHTML='';$('hint').textContent='';$('spendLine').textContent='';$('cmp').hidden=true;
+    if(!(s>0&&a>0&&p>0))return bad('Enter the number of shares, the value and the average price.');
+    if(f<0||f>=1)return bad('Enter a buying fee between 0 and 99% in Settings.');
+    const c=s*a,lo=p*(1+f);
+    const after=o=>{const n=o/(1+f)/p;return{o,n,c:c+o,sh:s+n,avg:(c+o)/(s+n)}},reach=t=>after((c-t*s)/(t/p-1-f)*(1+f)),rise=x=>x/p-1;
+    const b=N(h.spend);if(b>0){const r=after(b);$('spendLine').textContent=`${M(b)} buys ${r.n.toFixed(4)} shares and makes your average ${M(r.avg)}.`}
+    const warn=lp>0&&v>0&&Math.abs(s*lp/v-1)>.05?` Check "Price now": it doesn't match your value and shares (${M(v/s)}).`:'';
+    if(a<=lo)return bad(`Your average (${M(a)}) is already at or below today's price (${M(lo)}), so buying more can't lower it.${warn}`);
+    $('hint').textContent=`Choose between ${M(lo)} and ${M(a)}.${warn}`;
+    const st=a>=50?5:a>=10?1:a*.02,t=[.2,.4,.6,.8].map(q=>Math.round((a-(a-lo)*q)/st)*st).filter((x,i,A)=>x>lo*1.005&&x<a&&A.indexOf(x)===i);
+    $('rows').innerHTML=t.map(x=>{const r=reach(x);return`<tr><td><button type="button" data-t="${+x.toFixed(4)}">${M(x)}</button></td><td>${M(r.o,0)}</td><td>${P(rise(x))}</td></tr>`}).join('');$('cmp').hidden=!t.length;
+    if(isNaN(T))return bad('Enter the target average price you want.');
+    if(!(T>lo&&T<a))return bad(`A target of ${M(T)} can't be reached by buying at today's price. Choose one between ${M(lo)} and ${M(a)}.`);
+    const r=reach(T);
+    $('spendOut').textContent=M(r.o);$('sharesOut').textContent=r.n.toLocaleString('en-US',{minimumFractionDigits:4,maximumFractionDigits:4});
+    $('line').textContent=`Buying at ${M(p)} takes your average from ${M(a)} to ${M(T)}.`;
+    $('facts').innerHTML=[['Return now',M(s*p-c),s*p<c],['Rise needed to break even now',P(rise(a))],['Rise needed after buying',P(rise(T))],['Total invested after buying',M(r.c)],[`Loss if the price falls ${+(d*100).toFixed(1)}%`,M(r.sh*p*(1-d)-r.c),1],['Same fall without buying',M(s*p*(1-d)-c),1]].map(([k,x,w])=>`<dt>${k}</dt><dd class="${w?'bad':''}">${x}</dd>`).join('');
+  }
+  const input=e=>{if(!ids.includes(e.target.id))return;cur()[e.target.id]=e.target.value;if(e.target.id==='stock')tabs();save();draw()};
+  document.addEventListener('input',input);
+  $('tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.new){S.list.push({...blank});S.at=S.list.length-1}else S.at=+b.dataset.i;save();fill();if(b.dataset.new)$('stock').focus()};
+  $('rows').onclick=e=>{const b=e.target.closest('button');if(b){cur().target=b.dataset.t;save();fill();$('res').scrollIntoView({block:'center'})}};
+  let arm=0;$('del').onclick=()=>{if(!arm){arm=setTimeout(()=>{arm=0;$('del').textContent='Remove this stock'},3000);$('del').textContent='Tap again to remove';return}clearTimeout(arm);arm=0;$('del').textContent='Remove this stock';S.list.splice(S.at,1);if(!S.list.length)S.list.push({...blank});S.at=0;save();fill()};
+  fill();
+}
+if(HOT?.ready)HOT.ready(start);else start(HOT?.data??{});
+}
+</script></body></html>
